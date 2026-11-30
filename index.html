@@ -65,7 +65,7 @@ let SAFE_TOP = 0; // notch / status bar height in game pixels, kept clear of tex
 // Saved to the home screen, iPhones report the page as shorter than the screen by the
 // status bar's height (while still drawing it from the very top), leaving a band at the
 // bottom. So when running as a home screen app, size the page from the real screen.
-const BUILD = '3.4'; // shown on the title screen, so you can tell your phone has the latest copy
+const BUILD = '3.5'; // shown on the title screen, so you can tell your phone has the latest copy
 const IS_IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function isHomeScreenApp() {
   return navigator.standalone === true ||
@@ -962,30 +962,31 @@ function update() {
   const box = { x: left, y: santa.y + 2, w: right - left, h: 10 };
   for (const b of birds) {
     if (b.stomped) continue;
-    // Coming in to land (dropping onto a chimney just below) or just landed (less than
-    // LAND_GRACE frames ago)? Too soon to react, so a robin about to fly into Santa
-    // flutters up over his head instead. Standing around longer, it's on you to jump.
-    if (!b.hopped && b.x < right + 6 && b.x + 9 > left - 4) {
-      const sy = santa.y + 2, ry = robinY(b), feet = santa.y + 13;
-      const below = platforms.find(p => left < p.x + p.w && right > p.x && p.top >= feet - 1);
-      const landing = santa.onPlat ? playFrames - santa.landedAt < LAND_GRACE
-        : santa.vy > -1 && below && below.top - feet < 20;
-      // (not if he's coming down on top of it: that's a stomp)
-      if (landing && feet > ry + 5 && sy < ry + 9 && sy + 10 > ry) { b.hop = 1; b.hopped = true; sfx.hop(); }
-    }
     if (b.hop) continue;
-    const by = robinY(b);
+    const by = robinY(b), feet = santa.y + 13;
     // a forgiving hit area: Santa's body, not the tips of the sleigh and reins
-    if (box.x + 3 < b.x + 9 && box.x + box.w - 3 > b.x + 1 && box.y + 1 < by + 7 && box.y + box.h - 1 > by + 2) {
-      // Coming down on top of a robin: stomp it. Santa bounces up like a fresh jump
-      // and gets his double jump back. Hitting one any other way is still a crash.
-      if (santa.vy > 0 && prevFeet <= by + 5) {   // feet were above its middle
-        b.stomped = true; b.vy = -1;
-        santa.vy = JUMP * k; santa.jumps = 1; santa.grounded = 0; santa.buffer = 0;
-        burst(b.x + 5, by + 4, 10, '#7a4a24', 1.2, 30);
-        sfx.stomp();
-        continue;
-      }
+    const touching = box.x + 3 < b.x + 9 && box.x + box.w - 3 > b.x + 1 && box.y + 1 < by + 7 && box.y + box.h - 1 > by + 2;
+    // Coming down on top of a robin (feet were above its middle, and moving down this frame,
+    // even if he's just touched the roof): stomp it. Santa bounces up like a fresh jump and
+    // gets his double jump back.
+    if (touching && feet > prevFeet && prevFeet <= by + 5) {
+      b.stomped = true; b.vy = -1;
+      santa.vy = JUMP * k; santa.jumps = 1; santa.grounded = 0; santa.buffer = 0; santa.onPlat = false;
+      burst(b.x + 5, by + 4, 10, '#7a4a24', 1.2, 30);
+      sfx.stomp();
+      continue;
+    }
+    // Just landed (less than LAND_GRACE frames ago)? Too soon to react, so a robin about to
+    // fly into Santa flutters up over his head instead. Standing around longer, it's on you.
+    if (!b.hopped && santa.onPlat && playFrames - santa.landedAt < LAND_GRACE
+        && b.x < right + 6 && b.x + 9 > left - 4 && santa.y + 2 < by + 9 && santa.y + 12 > by) {
+      b.hop = 1; b.hopped = true; sfx.hop(); continue;
+    }
+    if (touching) {
+      // About to touch down on a chimney as one arrives: it hops over, as above
+      const below = platforms.find(p => left < p.x + p.w && right > p.x && p.top >= feet - 1);
+      if (!b.hopped && !santa.onPlat && santa.vy >= 0 && below && below.top - feet < 5) { b.hop = 1; b.hopped = true; sfx.hop(); continue; }
+      // anything else (side-on, or jumping up into it) is a crash
       burst(b.x + 5, by + 4, 10, '#7a4a24', 1.2, 30);
       die('BIRDSTRIKE!');
       return;
