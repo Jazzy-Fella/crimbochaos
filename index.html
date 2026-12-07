@@ -65,7 +65,7 @@ let SAFE_TOP = 0; // notch / status bar height in game pixels, kept clear of tex
 // Saved to the home screen, iPhones report the page as shorter than the screen by the
 // status bar's height (while still drawing it from the very top), leaving a band at the
 // bottom. So when running as a home screen app, size the page from the real screen.
-const BUILD = '3.7'; // shown on the title screen, so you can tell your phone has the latest copy
+const BUILD = '3.8'; // shown on the title screen, so you can tell your phone has the latest copy
 const IS_IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function isHomeScreenApp() {
   return navigator.standalone === true ||
@@ -165,8 +165,9 @@ function bald(spr) {
 const sleighBaldA = bald(sleighA), sleighBaldB = bald(sleighB);
 
 // ---------- Sleigh colours ----------
-// Picked on the title screen. Gold unlocks by finishing the story; Sparkle (shimmering
-// colours, a glow and a trail of sparkles) by saving 250 presents in one run.
+// Picked on the title screen once the story is finished (that unlocks the colours and
+// Gold); Sparkle (shimmering colours, a glow and a trail of sparkles) by saving 250
+// presents in one run. Until then Santa's sleigh is red.
 const SPARKLE_AT = 250;
 const SPARKLE_COLS = ['#9fe8ff', '#c9b8ff', '#ffb8e8', '#fff0a8', '#b8ffd0', '#ffffff'];
 const SLEIGHS = [
@@ -184,9 +185,10 @@ try {
   sleighName = localStorage.getItem('crimboSleigh') || 'RED';
   sparkleUnlocked = localStorage.getItem('crimboSparkle') === '1' || (+localStorage.getItem('crimboBestEndless') || 0) >= SPARKLE_AT;
 } catch {}
-const sleighStyle = () => SLEIGHS.find(c => c.name === sleighName && !(c.locked && c.locked())) || SLEIGHS[0];
+const sleighOpen = c => c.name === 'RED' || (completed && !(c.locked && c.locked()));
+const sleighStyle = () => SLEIGHS.find(c => c.name === sleighName && sleighOpen(c)) || SLEIGHS[0];
 function cycleSleigh() {
-  const open = SLEIGHS.filter(c => !(c.locked && c.locked()));
+  const open = SLEIGHS.filter(sleighOpen);
   sleighName = open[(open.indexOf(sleighStyle()) + 1) % open.length].name;
   try { localStorage.setItem('crimboSleigh', sleighName); } catch {}
   sfx.present();
@@ -195,7 +197,7 @@ function unlockSparkle() {
   if (sparkleUnlocked) return;
   sparkleUnlocked = true; sparkleNew = true;
   try { localStorage.setItem('crimboSparkle', '1'); } catch {}
-  popup('SPARKLE SLEIGH UNLOCKED!', W / 2, 70, '#9fe8ff', 180);
+  sparkleBannerT = 210;   // a big banner for 3.5 s (drawn in render)
   sfx.record();
 }
 // Repaint the sleigh body (not Santa's suit above it): red panels to `body`, gold trim to `trim`
@@ -388,7 +390,7 @@ const SPEECH_TIME = 120;                   // frames a bubble stays up (2 s)
 const SPEECH_WRAP = 8;                     // max characters per line, keeps the bubble about sleigh-width
 let speech = null, nextSpeech = 0, lastLine = -1;
 // Floating messages (stomp combos, new record, unlocks) and the record/combo state for a run
-let popups = [], runBest = 0, newRecord = false, recordT = 0, sparkleNew = false;
+let sparkleBannerT = 0, popups = [], runBest = 0, newRecord = false, recordT = 0, sparkleNew = false;
 let stompCombo = 0, lastStompAt = -999;
 const COMBO_WINDOW = 300;                   // stomps less than 5 s apart build a combo
 function popup(txt, x, y, c = '#ffe14d', t = 75) { popups.push({ txt, x, y, c, t, max: t }); }
@@ -433,7 +435,7 @@ function reset() {
   score = 0; frame = 0; speed = 1.0; dist = 0;
   rocket = null; boost = 1; move = 1; holding = false;
   resumeIn = 0; shakeT = 0; hat = null;
-  popups = []; runBest = best; newRecord = false; recordT = 0; sparkleNew = false;
+  popups = []; sparkleBannerT = 0; runBest = best; newRecord = false; recordT = 0; sparkleNew = false;
   stompCombo = 0; lastStompAt = -999;
   fillPlatforms();
 }
@@ -931,6 +933,7 @@ function update() {
   popups.forEach(p => { p.t--; p.y -= 0.3; });
   popups = popups.filter(p => p.t > 0);
   if (recordT > 0) recordT--;
+  if (sparkleBannerT > 0 && state === 'play') sparkleBannerT--;
   if (state === 'ready') return;
   if (state === 'over') {
     if (santa.y < H + 20) { santa.vy = Math.min(santa.vy + GRAV, 6); santa.y += santa.vy; }
@@ -1631,6 +1634,25 @@ function drawScene() {
     const hw = (p.txt.length * 4 - 1) / 2, x = Math.max(hw + 2, Math.min(W - hw - 2, p.x));
     text(p.txt, x, Math.round(p.y), 1, p.c);
   });
+  if (sparkleBannerT > 0 && state === 'play') {
+    // first time past 250: a sparkly "unlocked" banner across the sky
+    const t = 210 - sparkleBannerT, slide = Math.min(1, t / 12), by = Math.round(58 + (1 - slide) * -40);
+    const col = SPARKLE_COLS[Math.floor(frame / 6) % SPARKLE_COLS.length];
+    if (sparkleBannerT > 20 || (sparkleBannerT >> 2) % 2) {
+      rect('rgba(11,16,38,0.9)', 8, by, W - 16, 36);
+      rect(col, 8, by, W - 16, 1); rect(col, 8, by + 35, W - 16, 1); rect(col, 8, by, 1, 36); rect(col, W - 9, by, 1, 36);
+      text('SPARKLE SLEIGH', W / 2, by + 7, 2, col);
+      text('UNLOCKED!', W / 2, by + 24, 1, '#ffffff');
+      for (let i = 0; i < 6; i++) {                     // twinkles around the edge
+        const s = (frame + i * 11) % 30;
+        if (s < 12) {
+          const tx = 12 + ((i * 47 + Math.floor((frame + i * 11) / 30) * 29) % (W - 24)), ty = by + (i % 2 ? -2 : 37);
+          rect('#ffffff', tx, ty, 1, 1);
+          if (s > 4 && s < 8) { rect('#ffffff', tx - 1, ty, 3, 1); rect('#ffffff', tx, ty - 1, 1, 3); }
+        }
+      }
+    }
+  }
   if (recordT > 0 && state === 'play' && (recordT >> 3) % 4 !== 0)
     text('NEW RECORD!', W / 2, hudY() + 20, 2, (recordT >> 2) % 2 ? '#ffe14d' : '#ffffff');
 
@@ -1681,13 +1703,13 @@ function drawScene() {
       y += 14;
     }
     if (justUnlocked > 0) {           // just finished the story for the first time
-      if ((frame >> 3) % 2) text(Math.floor(frame / 90) % 2 ? 'GOLD SLEIGH UNLOCKED!' : 'ENDLESS MODE UNLOCKED!', W / 2, y, 1, '#ffe14d');
+      if ((frame >> 3) % 2) text(Math.floor(frame / 90) % 2 ? 'SLEIGH COLOURS UNLOCKED!' : 'ENDLESS MODE UNLOCKED!', W / 2, y, 1, '#ffe14d');
     } else if (Math.floor(frame / 20) % 2) text('TAP TO START', W / 2, y, 1, '#f7c843');
-    // sleigh colour picker, on the wall under Santa's rooftop (tap to cycle)
-    const sw = 88, sx = Math.round(W / 2 - sw / 2);
-    menuButton(sx, 208, sw, 'SLEIGH: ' + sleighStyle().name, null, cycleSleigh);
-    const hint = !completed ? 'FINISH THE STORY FOR GOLD' : !sparkleUnlocked ? 'SAVE ' + SPARKLE_AT + ' FOR SPARKLE' : '';
-    if (hint) text(hint, W / 2, 223, 1, '#bfe8ff');
+    // sleigh colour picker (once the story is finished), on the wall under Santa's rooftop
+    if (completed) {
+      const sw = 88, sx = Math.round(W / 2 - sw / 2);
+      menuButton(sx, 208, sw, 'SLEIGH: ' + sleighStyle().name, null, cycleSleigh);
+    }
     // version number in the bottom corner (above the home bar), to check for updates
     const vy = H - OY - 9 - Math.ceil(SAFE_BOTTOM), label = 'V' + BUILD;
     text(label, W - 4 - (label.length * 4 - 1) / 2, vy, 1, '#9aa6c4');
