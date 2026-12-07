@@ -65,7 +65,7 @@ let SAFE_TOP = 0; // notch / status bar height in game pixels, kept clear of tex
 // Saved to the home screen, iPhones report the page as shorter than the screen by the
 // status bar's height (while still drawing it from the very top), leaving a band at the
 // bottom. So when running as a home screen app, size the page from the real screen.
-const BUILD = '3.5'; // shown on the title screen, so you can tell your phone has the latest copy
+const BUILD = '3.6'; // shown on the title screen, so you can tell your phone has the latest copy
 const IS_IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function isHomeScreenApp() {
   return navigator.standalone === true ||
@@ -997,7 +997,7 @@ function update() {
       g.got = true; score++;   // score = presents saved
       sfx.present();
       burst(g.x + 3, g.y + 3, 10, '#f7c843', 1, 25);
-      if (score >= ENDING_AT) startEnding();
+      if (score >= ENDING_AT && !endless) startEnding();   // (Endless mode carries on, rockets and all)
       else if (g.super) startRocket();
     }
   });
